@@ -108,6 +108,7 @@ function fillGeneral() {
   $("optCollapse").checked = options.collapse;
   $("optSkipPinned").checked = options.skipPinned;
   $("optRespectManual").checked = options.respectManualGroups;
+  $("optRulesOnly").checked = options.rulesOnly;
   $("optMinTabs").value = options.minTabs;
   $("optGroupOrder").value = options.groupOrder;
   $("optColorMode").value = options.colorMode;
@@ -127,6 +128,7 @@ function bindGeneral() {
   bindBoolean("optCollapse", "collapse");
   bindBoolean("optSkipPinned", "skipPinned");
   bindBoolean("optRespectManual", "respectManualGroups");
+  bindBoolean("optRulesOnly", "rulesOnly");
 
   $("optMinTabs").addEventListener("change", (event) => {
     const parsed = Number.parseInt(event.target.value, 10);

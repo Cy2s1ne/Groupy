@@ -11,6 +11,7 @@
     "collapse": false,             // 新建的分组默认展开
     "skipPinned": true,            // 不动固定标签页
     "respectManualGroups": true,   // 不挪动手动分组的标签
+    "rulesOnly": false,            // true = 白名单：只分组命中规则的网站
     "minTabs": 1,                  // 组内至少 1 个标签才建组
     "groupOrder": "rule",          // 整理时按规则顺序排列分组；"keep" 则保持原位
     "colorMode": "hash",           // 未指定颜色时按域名稳定取色

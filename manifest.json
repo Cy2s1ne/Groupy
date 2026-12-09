@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Groupy — 标签页自动分组",
   "short_name": "Groupy",
-  "version": "1.0.3",
+  "version": "1.1.1",
   "description": "按域名与自定义规则自动整理标签页，一键展开/收起所有分组。轻量、零依赖、配置可导入导出。",
   "minimum_chrome_version": "102",
   "icons": {

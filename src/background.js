@@ -20,6 +20,8 @@ let configCache = null;
 let chain = Promise.resolve();
 const pendingTabs = new Set();
 let pendingTimer = null;
+const followUpTabs = new Map();
+let followUpTimer = null;
 
 function enqueue(task) {
   chain = chain.then(task).catch((error) => console.warn("[Groupy]", error));
@@ -52,7 +54,7 @@ async function resolveWindowId(preferred) {
   return null;
 }
 
-async function groupTabsInWindow(windowId, { only = null, reorder = false, reconcile = false } = {}) {
+async function groupTabsInWindow(windowId, { only = null, reorder = false, reconcile = false, persistUndo = true } = {}) {
   if (windowId == null) return { affected: 0, created: 0, reordered: 0 };
   const config = await getConfig();
 
@@ -92,7 +94,52 @@ async function groupTabsInWindow(windowId, { only = null, reorder = false, recon
 
   const origin = new Map(tabs.map((tab) => [tab.id, tab.groupId]));
   const result = await applyPlan(chrome, windowId, effective, origin);
-  if (result.undo) await saveUndo(result.undo);
+  if (result.undo && persistUndo) await saveUndo(result.undo);
+
+  let affected = result.affected;
+  let created = result.createdGroups.length;
+  let pendingIds = plan.pending ?? [];
+
+  if (reconcile && only === null) {
+    // 自动对账一次：处理瞬时失败、或刚加载出地址的标签，避免用户再点第二次
+    const buildRetry = async () => {
+      const [retryTabs, retryGroups] = await Promise.all([
+        chrome.tabs.query({ windowId }),
+        chrome.tabGroups.query({ windowId }),
+      ]);
+      return {
+        origin: new Map(retryTabs.map((tab) => [tab.id, tab.groupId])),
+        plan: planForWindow({
+          tabs: retryTabs,
+          groups: retryGroups,
+          config,
+          rules,
+          windowId,
+          ignoreManualGroups: true,
+          distinctColors: false,
+        }),
+      };
+    };
+
+    let retry = await buildRetry();
+    if (retry.plan.creates.length || retry.plan.joins.length) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      retry = await buildRetry();
+      if (retry.plan.creates.length || retry.plan.joins.length) {
+        console.info(
+          `[Groupy] 自动补整理：新建 ${retry.plan.creates.length} 组，加入 ${retry.plan.joins.length} 组`,
+        );
+        const retryResult = await applyPlan(chrome, windowId, retry.plan, retry.origin);
+        affected += retryResult.affected;
+        created += retryResult.createdGroups.length;
+        if (retryResult.undo && !result.undo && persistUndo) {
+          await saveUndo(retryResult.undo);
+        }
+      }
+    }
+    pendingIds = [...new Set([...pendingIds, ...(retry.plan.pending ?? [])])];
+    if (pendingIds.length) schedulePendingFollowUp(windowId, pendingIds);
+  }
 
   let reordered = 0;
   if (reorder && config.options.groupOrder === "rule") {
@@ -104,7 +151,22 @@ async function groupTabsInWindow(windowId, { only = null, reorder = false, recon
     }
   }
 
-  return { affected: result.affected, created: result.createdGroups.length, reordered };
+  return { affected, created, reordered };
+}
+
+function schedulePendingFollowUp(windowId, tabIds) {
+  if (!followUpTabs.has(windowId)) followUpTabs.set(windowId, new Set());
+  const bucket = followUpTabs.get(windowId);
+  for (const id of tabIds) bucket.add(id);
+  if (followUpTimer) clearTimeout(followUpTimer);
+  followUpTimer = setTimeout(() => {
+    followUpTimer = null;
+    const batches = [...followUpTabs.entries()].map(([win, ids]) => [win, new Set(ids)]);
+    followUpTabs.clear();
+    for (const [win, ids] of batches) {
+      enqueue(() => groupTabsInWindow(win, { only: ids, persistUndo: false }));
+    }
+  }, 1500);
 }
 
 async function autoGroupTabs(tabIds) {

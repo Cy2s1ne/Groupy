@@ -89,6 +89,34 @@ test("更新已有分组的颜色", async () => {
   assert.equal(groups[0].color, "green");
 });
 
+test("分组调用瞬时失败后会延时重试并成功", async () => {
+  const { api } = createMockChrome({ tabs: [tab(1, 0), tab(2, 1)] });
+  const realGroup = api.tabs.group.bind(api.tabs);
+  let failed = false;
+  api.tabs.group = async (options) => {
+    if (!failed) {
+      failed = true;
+      throw new Error("Tabs cannot be edited right now");
+    }
+    return realGroup(options);
+  };
+
+  const result = await applyPlan(
+    api,
+    1,
+    { creates: [{ title: "AI", color: "blue", collapse: false, tabIds: [1, 2] }], joins: [], updates: [] },
+    new Map([
+      [1, -1],
+      [2, -1],
+    ]),
+  );
+
+  assert.equal(result.createdGroups.length, 1);
+  const groups = await api.tabGroups.query({ windowId: 1 });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].title, "AI");
+});
+
 test("空计划不产生撤销数据", async () => {
   const { api } = createMockChrome({ tabs: [tab(1, 0)] });
   const result = await applyPlan(api, 1, { creates: [], joins: [], updates: [] }, new Map());

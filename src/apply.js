@@ -17,7 +17,10 @@ async function groupSafe(api, tabIds, { groupId, windowId }) {
 
   try {
     return await attempt(tabIds);
-  } catch {
+  } catch (error) {
+    console.warn("[Groupy] 分组调用失败，稍后重试", error?.message ?? error);
+    // 给 Chrome 一点时间完成上一次 ungroup / 分组状态更新，再重试一次
+    await new Promise((resolve) => setTimeout(resolve, 120));
     let alive;
     try {
       const tabs = await api.tabs.query({ windowId });
@@ -28,7 +31,8 @@ async function groupSafe(api, tabIds, { groupId, windowId }) {
     const ids = tabIds.filter((id) => alive.has(id));
     try {
       return await attempt(ids);
-    } catch {
+    } catch (retryError) {
+      console.warn("[Groupy] 分组重试仍然失败", retryError?.message ?? retryError);
       return null;
     }
   }

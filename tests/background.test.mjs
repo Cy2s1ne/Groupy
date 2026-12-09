@@ -220,4 +220,25 @@ test("Service Worker：自动分组、消息、展开收起与撤销", async () 
   tabs = await mock.chrome.tabs.query({ windowId: 1 });
   const undoneTabs = tabs.filter((tab) => tab.groupId === -1);
   assert.ok(undoneTabs.length >= 1, "撤销后至少应有一个标签回到未分组状态");
+
+  // 整理时还没加载出地址的标签：加载完成后由补分组自动收进去
+  const config = (await mock.chrome.storage.local.get("config")).config;
+  config.options.autoGroup = false;
+  await mock.chrome.storage.local.set({ config });
+
+  const late = mock.addTab("", { status: "loading" });
+  await mock.send({ type: "group-window", windowId: 1 });
+  await delay(200);
+
+  const lateTabState = mock.state.tabs.find((tab) => tab.id === late.id);
+  lateTabState.url = "https://gist.github.com/late";
+  lateTabState.status = "complete";
+  await delay(1800);
+
+  tabs = await mock.chrome.tabs.query({ windowId: 1 });
+  const lateTab = tabs.find((tab) => tab.id === late.id);
+  assert.ok(lateTab.groupId >= 0, "加载完成后应自动补进分组");
+  groups = await mock.chrome.tabGroups.query({ windowId: 1 });
+  const lateGroup = groups.find((group) => group.id === lateTab.groupId);
+  assert.equal(lateGroup?.title, "github.com");
 });

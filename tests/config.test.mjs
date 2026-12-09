@@ -70,6 +70,19 @@ test("没有匹配条件的规则被拒绝", () => {
   assert.match(errors[0], /匹配条件/);
 });
 
+test("白名单选项 rulesOnly 校验与默认值", () => {
+  const enabled = normalizeConfig({ options: { rulesOnly: true } });
+  assert.deepEqual(enabled.errors, []);
+  assert.equal(enabled.config.options.rulesOnly, true);
+
+  const fallback = normalizeConfig({});
+  assert.equal(fallback.config.options.rulesOnly, false);
+
+  const invalid = normalizeConfig({ options: { rulesOnly: "yes" } });
+  assert.ok(invalid.errors.some((item) => item.includes("rulesOnly")));
+  assert.equal(invalid.config.options.rulesOnly, false);
+});
+
 test("非法正则与非法选项会报错", () => {
   const { errors } = normalizeConfig({
     options: { autoGroup: "yes", minTabs: 0, groupOrder: "random" },

@@ -36,6 +36,7 @@ export const DEFAULT_CONFIG = {
     collapse: false,
     skipPinned: true,
     respectManualGroups: true,
+    rulesOnly: false,
     minTabs: 1,
     groupOrder: "rule",
     colorMode: "hash",
@@ -220,7 +221,7 @@ function normalizeOptions(raw, errors) {
     return options;
   }
 
-  for (const key of ["autoGroup", "collapse", "skipPinned", "respectManualGroups"]) {
+  for (const key of ["autoGroup", "collapse", "skipPinned", "respectManualGroups", "rulesOnly"]) {
     if (raw[key] === undefined) continue;
     if (typeof raw[key] === "boolean") options[key] = raw[key];
     else errors.push(`options.${key} 必须是 true 或 false`);

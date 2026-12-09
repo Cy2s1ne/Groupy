@@ -32,6 +32,7 @@
           <label class="check"><input type="checkbox" id="optCollapse" /><span>新建分组默认折叠</span></label>
           <label class="check"><input type="checkbox" id="optSkipPinned" /><span>跳过固定标签页</span></label>
           <label class="check"><input type="checkbox" id="optRespectManual" /><span>自动分组时不动手动分组的标签</span></label>
+          <label class="check"><input type="checkbox" id="optRulesOnly" /><span>只分组规则命中的网站（白名单模式）</span></label>
 
           <label class="field">
             <span>组内至少几个标签才建组</span>
@@ -64,7 +65,7 @@
         </div>
 
         <p class="hint settings-note">
-          「一键整理」会按规则重新归置当前窗口的所有标签（包括已在分组中的）；自动分组只处理新标签，并遵循上面的保护选项。
+          「一键整理」会按规则重新归置当前窗口的所有标签（包括已在分组中的）；自动分组只处理新标签，并遵循上面的保护选项。开启白名单后，未命中规则的标签不会再按域名兜底分组。
         </p>
 
         <div class="field block">

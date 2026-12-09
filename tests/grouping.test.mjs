@@ -133,6 +133,38 @@ test("新组颜色可被规则指定，否则稳定哈希", () => {
   assert.equal(colorForTitle("github.com"), colorForTitle("github.com"));
 });
 
+test("导航中的标签优先使用 pendingUrl 参与分组", () => {
+  const result = plan(
+    { rules: [{ title: "AI", color: "blue", domains: ["chatgpt.com"] }] },
+    [
+      makeTab(1, 0, "", { pendingUrl: "https://chatgpt.com/", status: "loading" }),
+      makeTab(2, 1, "", { pendingUrl: "chrome://newtab/", status: "loading" }),
+      makeTab(3, 2, "", { status: "loading" }),
+    ],
+  );
+  assert.equal(result.assignments.size, 1);
+  assert.equal(result.creates[0].title, "AI");
+  assert.deepEqual(result.pending, [2, 3]);
+});
+
+test("白名单模式只分组规则命中的网站", () => {
+  const result = plan(
+    {
+      options: { rulesOnly: true },
+      rules: [{ title: "AI", color: "blue", domains: ["chatgpt.com"] }],
+    },
+    [
+      makeTab(1, 0, "https://chatgpt.com/"),
+      makeTab(2, 1, "https://www.bilibili.com/"),
+      makeTab(3, 2, "https://github.com/"),
+    ],
+  );
+  assert.equal(result.assignments.size, 1, "只有规则命中的标签参与分组");
+  assert.equal(result.creates.length, 1);
+  assert.equal(result.creates[0].title, "AI");
+  assert.deepEqual(result.creates[0].tabIds, [1]);
+});
+
 test("同一窗口内新组尽量避免重复颜色", () => {
   const result = plan({}, [
     makeTab(1, 0, "https://github.com/"),

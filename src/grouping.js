@@ -65,14 +65,19 @@ export function planForWindow({
   }
 
   const assignments = new Map();
+  const pending = [];
   const ordered = tabs.filter((tab) => tab.windowId === undefined || tab.windowId === windowId).sort((a, b) => a.index - b.index);
 
   for (const tab of ordered) {
     if (options.skipPinned && tab.pinned) continue;
     if (options.respectManualGroups && !ignoreManualGroups && tab.groupId !== TAB_GROUP_ID_NONE) continue;
 
-    const host = hostFromUrl(tab.url);
-    if (!host) continue;
+    // 标签可能还停在导航中：优先用 pendingUrl，否则等它加载完再补一次
+    const host = hostFromUrl(tab.pendingUrl || tab.url);
+    if (!host) {
+      if (tab.pendingUrl || tab.status === "loading") pending.push(tab.id);
+      continue;
+    }
     if (isExcluded(config, host)) continue;
 
     const rule = matchRule(rules, host);
@@ -89,6 +94,8 @@ export function planForWindow({
       ruleIndex = rule.index;
       if (typeof rule.collapse === "boolean") collapse = rule.collapse;
     } else {
+      // 白名单模式：没有命中任何规则的网站保持原样，不再按二级域名兜底
+      if (options.rulesOnly) continue;
       const domain = registrableDomain(host, config.extraSuffixes);
       key = `domain:${domain}`;
       title = domain;
@@ -192,7 +199,7 @@ export function planForWindow({
     });
   }
 
-  return { creates, joins, updates, assignments, byKey };
+  return { creates, joins, updates, assignments, byKey, pending };
 }
 
 /** 计算标签页组的排列顺序：规则顺序优先，其余按标题排序。 */
