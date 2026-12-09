@@ -161,9 +161,23 @@ test("Service Worker：自动分组、消息、展开收起与撤销", async () 
   const githubTabs = tabs.filter((tab) => tab.groupId === githubGroup.id);
   assert.equal(githubTabs.length, 2, "gist.github.com 应合并到 github.com 组");
 
-  // 消息：整窗整理 + 状态
+  // 手动把标签放进自定义分组：显式整理应把它拉回 github.com
+  const gistTab = tabs.find((tab) => tab.url.includes("gist"));
+  await mock.chrome.tabs.ungroup([gistTab.id]);
+  const manualGroupId = await mock.chrome.tabs.group({
+    tabIds: [gistTab.id],
+    createProperties: { windowId: 1 },
+  });
+  await mock.chrome.tabGroups.update(manualGroupId, { title: "手动分组", color: "red" });
+
   const groupResult = await mock.send({ type: "group-window", windowId: 1 });
   assert.equal(groupResult.ok, true);
+  tabs = await mock.chrome.tabs.query({ windowId: 1 });
+  groups = await mock.chrome.tabGroups.query({ windowId: 1 });
+  const gistAfter = tabs.find((tab) => tab.id === gistTab.id);
+  const gistGroup = groups.find((group) => group.id === gistAfter.groupId);
+  assert.equal(gistGroup?.title, "github.com", "显式整理应把标签从手动分组移回 github.com");
+  assert.ok(!groups.some((group) => group.title === "手动分组"), "空的手动分组应消失");
 
   const state = await mock.send({ type: "state", windowId: 1 });
   assert.equal(state.ok, true);

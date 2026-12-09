@@ -84,6 +84,28 @@ test("respectManualGroups 关闭时会把已分组标签重新归置", () => {
   assert.equal(result.assignments.size, 1);
 });
 
+test("显式整理时忽略手动分组保护，重新归置已分组标签", () => {
+  const input = { options: { respectManualGroups: true } };
+  const tabs = [makeTab(1, 0, "https://github.com/", { groupId: 9 })];
+  const groups = [makeGroup(9, "手动分组")];
+
+  const skipped = plan(input, tabs, groups);
+  assert.equal(skipped.assignments.size, 0, "自动分组应跳过手动分组");
+
+  const { config } = normalizeConfig(input);
+  const forced = planForWindow({
+    tabs,
+    groups,
+    config,
+    rules: compileRules(config),
+    windowId: WINDOW,
+    ignoreManualGroups: true,
+  });
+  assert.equal(forced.assignments.size, 1);
+  assert.equal(forced.assignments.get(1).title, "github.com");
+  assert.equal(forced.creates.length, 1);
+});
+
 test("已存在的同名分组直接加入而不是新建", () => {
   const result = plan({}, [makeTab(1, 0, "https://github.com/")], [makeGroup(7, "github.com")]);
   assert.equal(result.creates.length, 0);
@@ -109,6 +131,78 @@ test("新组颜色可被规则指定，否则稳定哈希", () => {
   ]);
   assert.equal(result.creates[0].color, "pink");
   assert.equal(colorForTitle("github.com"), colorForTitle("github.com"));
+});
+
+test("同一窗口内新组尽量避免重复颜色", () => {
+  const result = plan({}, [
+    makeTab(1, 0, "https://github.com/"),
+    makeTab(2, 1, "https://www.bilibili.com/"),
+  ]);
+  const colors = result.creates.map((item) => item.color);
+  assert.equal(colors.length, 2);
+  assert.equal(new Set(colors).size, 2);
+});
+
+test("自动取色避开规则指定颜色", () => {
+  const result = plan(
+    {
+      rules: [
+        { title: "AI", color: "blue", domains: ["ai.example"] },
+        { title: "GitHub", color: "grey", domains: ["github.com"] },
+      ],
+    },
+    [makeTab(1, 0, "https://github.com/"), makeTab(2, 1, "https://www.bilibili.com/")],
+  );
+  const github = result.creates.find((item) => item.title === "GitHub");
+  const bilibili = result.creates.find((item) => item.title === "bilibili.com");
+  assert.equal(github.color, "grey");
+  assert.notEqual(bilibili.color, "grey");
+  assert.notEqual(bilibili.color, "blue");
+});
+
+test("一键整理会给重复颜色的域名组重新配色", () => {
+  const groups = [makeGroup(1, "github.com", { color: "grey" }), makeGroup(2, "bilibili.com", { color: "grey" })];
+  const tabs = [
+    makeTab(1, 0, "https://github.com/", { groupId: 1 }),
+    makeTab(2, 1, "https://www.bilibili.com/", { groupId: 2 }),
+  ];
+  const { config } = normalizeConfig({});
+  const rules = compileRules(config);
+
+  const automatic = planForWindow({ tabs, groups, config, rules, windowId: WINDOW });
+  assert.equal(automatic.updates.length, 0, "自动分组不应改动颜色");
+
+  const forced = planForWindow({
+    tabs,
+    groups,
+    config,
+    rules,
+    windowId: WINDOW,
+    ignoreManualGroups: true,
+    distinctColors: true,
+  });
+  assert.equal(forced.updates.length, 1);
+  assert.equal(forced.updates[0].groupId, 2);
+  assert.notEqual(forced.updates[0].color, "grey");
+});
+
+test("域名组会让出规则组占用的颜色", () => {
+  const groups = [makeGroup(1, "bilibili.com", { color: "grey" })];
+  const tabs = [makeTab(1, 0, "https://www.bilibili.com/", { groupId: 1 })];
+  const { config } = normalizeConfig({
+    rules: [{ title: "GitHub", color: "grey", domains: ["github.com"] }],
+  });
+  const result = planForWindow({
+    tabs,
+    groups,
+    config,
+    rules: compileRules(config),
+    windowId: WINDOW,
+    ignoreManualGroups: true,
+    distinctColors: true,
+  });
+  assert.equal(result.updates.length, 1);
+  assert.notEqual(result.updates[0].color, "grey");
 });
 
 test("规则颜色与已有分组不一致时更新颜色", () => {

@@ -29,12 +29,15 @@
       <div class="stat"><b id="statRules">–</b><span>规则</span></div>
     </div>
 
-    <button id="groupBtn" class="btn primary block">一键整理本窗口</button>
+    <button id="groupBtn" class="btn primary block with-key" title="按规则重新归置当前窗口的所有标签">
+      <span>一键整理本窗口</span>
+      <kbd id="shortcutGroup" class="btn-key" title="可在 chrome://extensions/shortcuts 中修改">Alt+Shift+G</kbd>
+    </button>
 
-    <div class="grid2">
-      <button id="expandBtn" class="btn">展开所有组</button>
-      <button id="collapseBtn" class="btn">收起所有组</button>
-    </div>
+    <button id="toggleBtn" class="btn block with-key" title="收起当前窗口的全部分组">
+      <span id="toggleLabel">收起所有组</span>
+      <kbd id="shortcutToggle" class="btn-key" title="可在 chrome://extensions/shortcuts 中修改">Alt+Shift+T</kbd>
+    </button>
 
     <button id="undoBtn" class="btn ghost block" hidden>撤销上次整理</button>
 

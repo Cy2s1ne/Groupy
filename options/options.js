@@ -565,7 +565,9 @@ async function applyNow() {
     setSaveState(result?.error ?? "整理失败", "error");
     return;
   }
-  setSaveState(result.affected > 0 ? `已整理 ${result.affected} 个标签` : "没有需要整理的标签", "ok");
+  if (result.affected > 0) setSaveState(`已整理 ${result.affected} 个标签`, "ok");
+  else if (result.reordered > 0) setSaveState(`已调整 ${result.reordered} 个分组顺序`, "ok");
+  else setSaveState("所有标签已就位", "ok");
   setTimeout(() => void renderPreview(), 400);
 }
 

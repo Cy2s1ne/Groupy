@@ -23,6 +23,22 @@ export function colorForTitle(title) {
   return COLORS[fnv(title) % COLORS.length];
 }
 
+function nextFreeColor(preferred, used) {
+  const start = Math.max(0, COLORS.indexOf(preferred));
+  for (let i = 0; i < COLORS.length; i++) {
+    const color = COLORS[(start + i) % COLORS.length];
+    if (!used.has(color)) return color;
+  }
+  return COLORS[start];
+}
+
+function firstFreeColor(used) {
+  for (const color of COLORS) {
+    if (!used.has(color)) return color;
+  }
+  return COLORS[0];
+}
+
 /**
  * @param {object} input
  * @param {Array} input.tabs     chrome.tabs.query 的结果
@@ -30,8 +46,18 @@ export function colorForTitle(title) {
  * @param {object} input.config  规范化后的配置
  * @param {Array} input.rules    compileRules 的结果
  * @param {number} input.windowId
+ * @param {boolean} [input.ignoreManualGroups] 显式整理时为 true：连已分组的标签也重新归置
+ * @param {boolean} [input.distinctColors] 显式整理时为 true：为颜色重复的域名组重新配色
  */
-export function planForWindow({ tabs, groups, config, rules, windowId }) {
+export function planForWindow({
+  tabs,
+  groups,
+  config,
+  rules,
+  windowId,
+  ignoreManualGroups = false,
+  distinctColors = false,
+}) {
   const options = config.options;
   const groupsByTitle = new Map();
   for (const group of groups) {
@@ -43,7 +69,7 @@ export function planForWindow({ tabs, groups, config, rules, windowId }) {
 
   for (const tab of ordered) {
     if (options.skipPinned && tab.pinned) continue;
-    if (options.respectManualGroups && tab.groupId !== TAB_GROUP_ID_NONE) continue;
+    if (options.respectManualGroups && !ignoreManualGroups && tab.groupId !== TAB_GROUP_ID_NONE) continue;
 
     const host = hostFromUrl(tab.url);
     if (!host) continue;
@@ -81,6 +107,63 @@ export function planForWindow({ tabs, groups, config, rules, windowId }) {
   const joins = [];
   const updates = [];
 
+  const ruleTitles = new Set(rules.map((rule) => rule.title));
+  const ruleByTitle = new Map(rules.map((rule) => [rule.title, rule]));
+
+  // 规则显式指定的颜色先占位，自动取色不会撞上 AI / GitHub 这类固定颜色的组
+  const usedColors = new Set();
+  for (const rule of rules) {
+    if (rule.color) usedColors.add(rule.color);
+  }
+
+  const tabsByGroup = new Map();
+  for (const tab of ordered) {
+    if (tab.groupId === TAB_GROUP_ID_NONE) continue;
+    if (!tabsByGroup.has(tab.groupId)) tabsByGroup.set(tab.groupId, []);
+    tabsByGroup.get(tab.groupId).push(tab);
+  }
+
+  const groupInfos = groups.map((group) => {
+    const groupTabs = tabsByGroup.get(group.id) ?? [];
+    const isRule = ruleTitles.has(group.title);
+    let isDomain = false;
+    if (!isRule) {
+      isDomain = groupTabs.some((tab) => {
+        const host = hostFromUrl(tab.url);
+        return Boolean(host) && registrableDomain(host, config.extraSuffixes) === group.title;
+      });
+    }
+    const firstIndex = groupTabs.reduce((min, tab) => Math.min(min, tab.index), Number.POSITIVE_INFINITY);
+    return { group, isRule, isDomain, firstIndex };
+  });
+
+  // 规则组、手动自定义组的颜色视为已占用；域名组随后按顺序复用或让位
+  for (const info of groupInfos) {
+    if (info.isRule) {
+      usedColors.add(ruleByTitle.get(info.group.title)?.color ?? info.group.color);
+    } else if (!info.isDomain) {
+      usedColors.add(info.group.color);
+    }
+  }
+
+  if (distinctColors) {
+    const domainGroups = groupInfos
+      .filter((info) => info.isDomain)
+      .sort((a, b) => a.firstIndex - b.firstIndex);
+    for (const info of domainGroups) {
+      const current = info.group.color;
+      const color = usedColors.has(current) ? nextFreeColor(colorForTitle(info.group.title), usedColors) : current;
+      usedColors.add(color);
+      if (color !== current) {
+        updates.push({ groupId: info.group.id, color, title: info.group.title });
+      }
+    }
+  } else {
+    for (const info of groupInfos) {
+      if (info.isDomain) usedColors.add(info.group.color);
+    }
+  }
+
   for (const [key, list] of byKey) {
     const title = list[0].title;
     const group = groupsByTitle.get(title);
@@ -94,8 +177,12 @@ export function planForWindow({ tabs, groups, config, rules, windowId }) {
     }
     if (list.length < options.minTabs) continue;
 
-    const color =
-      list[0].color ?? (options.colorMode === "order" ? COLORS[creates.length % COLORS.length] : colorForTitle(title));
+    const color = list[0].color
+      ? list[0].color
+      : options.colorMode === "order"
+        ? firstFreeColor(usedColors)
+        : nextFreeColor(colorForTitle(title), usedColors);
+    usedColors.add(color);
     creates.push({
       key,
       title,

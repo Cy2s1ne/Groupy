@@ -70,11 +70,45 @@ body.popup {
   margin-bottom: 8px;
 }
 
-.grid2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+#toggleBtn {
   margin-bottom: 8px;
+}
+
+.with-key {
+  position: relative;
+  justify-content: center;
+}
+
+.btn-key {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+.btn.primary .btn-key {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.btn-key.unset {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.btn.primary .btn-key.unset {
+  color: #ffe1dd;
+  border-color: rgba(255, 225, 221, 0.6);
 }
 
 #undoBtn {

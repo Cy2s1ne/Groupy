@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 let windowId = null;
 let busy = false;
 let statusTimer = null;
+let groupCount = 0;
+let collapsedCount = 0;
 
 async function send(message) {
   try {
@@ -29,16 +31,57 @@ function setStatus(text, kind = "") {
   }
 }
 
+function updateControls() {
+  const groupBtn = $("groupBtn");
+  const toggleBtn = $("toggleBtn");
+  const undoBtn = $("undoBtn");
+  if (groupBtn) groupBtn.disabled = busy;
+  if (toggleBtn) toggleBtn.disabled = busy || groupCount === 0;
+  if (undoBtn) undoBtn.disabled = busy;
+}
+
 function setBusy(value) {
   busy = value;
-  for (const id of ["groupBtn", "expandBtn", "collapseBtn", "undoBtn"]) {
-    const node = $(id);
-    if (node) node.disabled = value;
-  }
+  updateControls();
+}
+
+function updateToggleLabel() {
+  const allCollapsed = groupCount === 0 || collapsedCount === groupCount;
+  $("toggleLabel").textContent = allCollapsed ? "展开所有组" : "收起所有组";
+  $("toggleBtn").title =
+    groupCount === 0
+      ? "当前窗口还没有分组"
+      : allCollapsed
+        ? "展开当前窗口的全部分组"
+        : "收起当前窗口的全部分组";
 }
 
 function updateAutoHint(enabled) {
   $("autoHint").textContent = enabled ? "新标签页自动归组" : "自动归组已关闭";
+}
+
+function applyShortcut(id, shortcut) {
+  const node = $(id);
+  if (!node) return;
+  if (shortcut) {
+    node.textContent = shortcut;
+    node.classList.remove("unset");
+  } else {
+    node.textContent = "未绑定";
+    node.classList.add("unset");
+  }
+}
+
+async function renderShortcuts() {
+  let commands = [];
+  try {
+    commands = await chrome.commands.getAll();
+  } catch {
+    return;
+  }
+  const byName = new Map(commands.map((command) => [command.name, command.shortcut]));
+  applyShortcut("shortcutGroup", byName.get("group-window"));
+  applyShortcut("shortcutToggle", byName.get("toggle-collapse"));
 }
 
 async function refresh() {
@@ -47,10 +90,14 @@ async function refresh() {
     setStatus("后台未响应", "error");
     return;
   }
+  groupCount = state.groupCount ?? 0;
+  collapsedCount = state.collapsedCount ?? 0;
   $("statTabs").textContent = state.tabCount;
-  $("statGroups").textContent = state.groupCount;
+  $("statGroups").textContent = groupCount;
   $("statRules").textContent = state.ruleCount;
   $("undoBtn").hidden = !state.canUndo;
+  updateToggleLabel();
+  updateControls();
 }
 
 async function run(message, pending, describe) {
@@ -92,21 +139,18 @@ async function init() {
   updateAutoHint(config.options.autoGroup);
 
   $("groupBtn").addEventListener("click", () =>
-    run({ type: "group-window", windowId }, "正在整理…", (result) =>
-      result.affected > 0 ? `已整理 ${result.affected} 个标签` : "没有需要整理的标签",
-    ),
+    run({ type: "group-window", windowId }, "正在整理…", (result) => {
+      if (result.affected > 0) return `已整理 ${result.affected} 个标签`;
+      if (result.reordered > 0) return `已调整 ${result.reordered} 个分组顺序`;
+      return "所有标签已就位";
+    }),
   );
 
-  $("expandBtn").addEventListener("click", () =>
-    run({ type: "expand-all", windowId }, "正在展开…", (result) =>
-      result.count > 0 ? `已展开 ${result.count} 个分组` : "没有需要展开的分组",
-    ),
-  );
-
-  $("collapseBtn").addEventListener("click", () =>
-    run({ type: "collapse-all", windowId }, "正在收起…", (result) =>
-      result.count > 0 ? `已收起 ${result.count} 个分组` : "没有需要收起的分组",
-    ),
+  $("toggleBtn").addEventListener("click", () =>
+    run({ type: "toggle-collapse", windowId }, "正在切换…", (result) => {
+      if (!result.count) return "没有可切换的分组";
+      return result.collapsed ? `已收起 ${result.count} 个分组` : `已展开 ${result.count} 个分组`;
+    }),
   );
 
   $("undoBtn").addEventListener("click", () =>
@@ -123,6 +167,7 @@ async function init() {
   });
 
   await refresh();
+  void renderShortcuts();
 }
 
 void init();

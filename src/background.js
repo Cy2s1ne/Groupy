@@ -52,8 +52,8 @@ async function resolveWindowId(preferred) {
   return null;
 }
 
-async function groupTabsInWindow(windowId, { only = null, reorder = false } = {}) {
-  if (windowId == null) return { affected: 0, created: 0 };
+async function groupTabsInWindow(windowId, { only = null, reorder = false, reconcile = false } = {}) {
+  if (windowId == null) return { affected: 0, created: 0, reordered: 0 };
   const config = await getConfig();
 
   let tabs;
@@ -64,11 +64,19 @@ async function groupTabsInWindow(windowId, { only = null, reorder = false } = {}
       chrome.tabGroups.query({ windowId }),
     ]);
   } catch {
-    return { affected: 0, created: 0 };
+    return { affected: 0, created: 0, reordered: 0 };
   }
 
   const rules = compileRules(config);
-  const plan = planForWindow({ tabs, groups, config, rules, windowId });
+  const plan = planForWindow({
+    tabs,
+    groups,
+    config,
+    rules,
+    windowId,
+    ignoreManualGroups: reconcile,
+    distinctColors: reconcile && only === null,
+  });
 
   let effective = plan;
   if (only) {
@@ -86,16 +94,17 @@ async function groupTabsInWindow(windowId, { only = null, reorder = false } = {}
   const result = await applyPlan(chrome, windowId, effective, origin);
   if (result.undo) await saveUndo(result.undo);
 
+  let reordered = 0;
   if (reorder && config.options.groupOrder === "rule") {
     try {
       const freshGroups = await chrome.tabGroups.query({ windowId });
-      await reorderGroups(chrome, windowId, rankGroupIds(freshGroups, rules));
+      reordered = await reorderGroups(chrome, windowId, rankGroupIds(freshGroups, rules));
     } catch (error) {
       console.warn("[Groupy] 分组排序失败", error);
     }
   }
 
-  return { affected: result.affected, created: result.createdGroups.length };
+  return { affected: result.affected, created: result.createdGroups.length, reordered };
 }
 
 async function autoGroupTabs(tabIds) {
@@ -252,13 +261,13 @@ async function handleMessage(message) {
 
     case "group-window": {
       const windowId = await resolveWindowId(message.windowId);
-      return groupTabsInWindow(windowId, { reorder: true });
+      return groupTabsInWindow(windowId, { reorder: true, reconcile: true });
     }
 
     case "group-tab": {
       const windowId = await resolveWindowId(message.windowId);
       if (message.tabId == null) return { affected: 0, created: 0 };
-      return groupTabsInWindow(windowId, { only: new Set([message.tabId]) });
+      return groupTabsInWindow(windowId, { only: new Set([message.tabId]), reconcile: true });
     }
 
     case "expand-all": {
@@ -318,7 +327,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
   enqueue(async () => {
     const windowId = await resolveWindowId(tab?.windowId);
     if (command === "group-window") {
-      await groupTabsInWindow(windowId, { reorder: true });
+      await groupTabsInWindow(windowId, { reorder: true, reconcile: true });
     } else if (command === "toggle-collapse") {
       await toggleCollapsedAll(windowId);
     }
@@ -339,11 +348,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     const windowId = await resolveWindowId(tab?.windowId);
     switch (info.menuItemId) {
       case "group-window":
-        await groupTabsInWindow(windowId, { reorder: true });
+        await groupTabsInWindow(windowId, { reorder: true, reconcile: true });
         break;
       case "group-tab":
         if (tab?.id != null) {
-          await groupTabsInWindow(windowId, { only: new Set([tab.id]) });
+          await groupTabsInWindow(windowId, { only: new Set([tab.id]), reconcile: true });
         }
         break;
       case "expand-all":
