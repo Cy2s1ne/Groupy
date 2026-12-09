@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Groupy 设置</title>
+    <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body class="options">
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <img src="../icons/icon48.png" alt="" width="34" height="34" />
+          <div>
+            <h1>Groupy</h1>
+            <p class="hint">轻量标签页自动分组</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span id="saveState" class="status" role="status"></span>
+          <button id="resetBtn" class="btn small">恢复默认</button>
+        </div>
+      </header>
+
+      <div id="errorBox" class="error-box" role="alert" hidden></div>
+
+      <section class="card">
+        <h2>通用设置</h2>
+        <div class="settings-grid">
+          <label class="check"><input type="checkbox" id="optAuto" /><span>新标签页自动归组</span></label>
+          <label class="check"><input type="checkbox" id="optCollapse" /><span>新建分组默认折叠</span></label>
+          <label class="check"><input type="checkbox" id="optSkipPinned" /><span>跳过固定标签页</span></label>
+          <label class="check"><input type="checkbox" id="optRespectManual" /><span>不动手动分组的标签</span></label>
+
+          <label class="field">
+            <span>组内至少几个标签才建组</span>
+            <input type="number" id="optMinTabs" min="1" max="10" step="1" />
+          </label>
+
+          <label class="field">
+            <span>分组排列顺序</span>
+            <select id="optGroupOrder">
+              <option value="rule">按规则顺序（规则外按域名）</option>
+              <option value="keep">保持标签原有位置</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>未指定颜色时</span>
+            <select id="optColorMode">
+              <option value="hash">按域名稳定取色</option>
+              <option value="order">按建组顺序轮换</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>展开/收起快捷键的作用范围</span>
+            <select id="optScope">
+              <option value="window">仅当前窗口</option>
+              <option value="all">所有窗口</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field block">
+          <label for="exclude">永不分组的主机</label>
+          <textarea id="exclude" rows="2" spellcheck="false" placeholder="每行一个，例如：&#10;mail.google.com&#10;localhost"></textarea>
+          <p class="hint">匹配该主机及其所有子域；浏览器内部页与固定标签页（可配置）也会跳过。</p>
+        </div>
+
+        <details class="advanced">
+          <summary>高级选项</summary>
+          <div class="field block">
+            <label for="extraSuffixes">额外的公共后缀</label>
+            <textarea id="extraSuffixes" rows="2" spellcheck="false" placeholder="每行一个，例如 internal.corp"></textarea>
+            <p class="hint">遇到内置后缀表里没有的多段后缀时，可以在这里补充。</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>分组规则</h2>
+            <p class="hint">从上到下优先级依次降低，第一条命中的规则生效；顺序同时决定分组在标签栏里的排列顺序。</p>
+          </div>
+          <button id="addRuleBtn" class="btn small">+ 添加规则</button>
+        </div>
+        <div id="rules" class="rules"></div>
+        <p id="rulesEmpty" class="empty" hidden>还没有规则。未命中规则时，会按二级域名自动分组。</p>
+      </section>
+
+      <section class="card">
+        <h2>配置文件</h2>
+        <p class="hint">
+          支持 JSONC（可以写 <code>//</code> 注释、可留尾逗号）。导入前会先校验，有错误不会写入。
+        </p>
+        <div class="row wrap">
+          <label class="btn small file-btn">
+            选择文件
+            <input type="file" id="fileInput" accept=".json,.jsonc,application/json,text/plain" hidden />
+          </label>
+          <button id="downloadBtn" class="btn small">下载配置</button>
+          <button id="copyBtn" class="btn small">复制配置</button>
+          <button id="restoreBtn" class="btn small" hidden>恢复导入前配置</button>
+        </div>
+        <textarea
+          id="configText"
+          class="code"
+          rows="10"
+          spellcheck="false"
+          placeholder="把配置文件内容粘贴到这里，或直接拖入文件…"
+        ></textarea>
+        <div class="row wrap import-actions">
+          <label class="radio"><input type="radio" name="importMode" value="replace" checked /> 替换现有配置</label>
+          <label class="radio"><input type="radio" name="importMode" value="merge" /> 合并（按标题去重追加规则）</label>
+          <button id="importBtn" class="btn primary small">校验并导入</button>
+        </div>
+        <div id="importResult" class="result" role="status"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>当前窗口预览</h2>
+            <p class="hint">显示当前规则下每个标签页的归属。</p>
+          </div>
+          <div class="row">
+            <button id="refreshPreviewBtn" class="btn small">刷新</button>
+            <button id="applyBtn" class="btn primary small">立即整理</button>
+          </div>
+        </div>
+        <div id="preview" class="preview"></div>
+      </section>
+
+      <section class="card">
+        <h2>快捷键</h2>
+        <div id="shortcuts" class="shortcuts"></div>
+        <p class="hint">
+          「展开 / 收起」是同一个键：还有展开的分组时全部收起，全部已收起时再按则全部展开。
+        </p>
+        <p class="hint">
+          修改快捷键：在地址栏打开 <code>chrome://extensions/shortcuts</code>，找到 Groupy 后重新录制。
+        </p>
+      </section>
+
+      <footer class="foot-note">
+        Groupy 不读取网页内容，不需要联网；所有配置只保存在本地浏览器中。
+      </footer>
+    </div>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

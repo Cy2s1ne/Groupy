@@ -1,0 +1,55 @@
+// Groupy 配置示例（JSONC：支持 // 注释与尾逗号）
+// 在「设置 → 配置文件」中粘贴或导入本文件即可。
+//
+// 规则顺序 = 优先级 = 分组在标签栏中的排列顺序。
+// 把 GitHub 放在第一条，它就会被排到所有分组的最前面（固定标签页之后）。
+{
+  "version": 1,
+
+  "options": {
+    "autoGroup": true,             // 新标签页自动归组
+    "collapse": false,             // 新建的分组默认展开
+    "skipPinned": true,            // 不动固定标签页
+    "respectManualGroups": true,   // 不挪动手动分组的标签
+    "minTabs": 1,                  // 组内至少 1 个标签才建组
+    "groupOrder": "rule",          // 整理时按规则顺序排列分组；"keep" 则保持原位
+    "colorMode": "hash",           // 未指定颜色时按域名稳定取色
+    "expandCollapseScope": "window" // 展开/收起快捷键只作用于当前窗口
+  },
+
+  // 这些主机及其子域永远不参与分组
+  "exclude": ["localhost", "127.0.0.1"],
+
+  // 内置公共后缀表之外的多段后缀（一般不需要改）
+  "extraSuffixes": [],
+
+  "rules": [
+    {
+      "title": "GitHub",
+      "color": "grey",
+      "domains": ["github.com", "gist.github.com"],
+      "patterns": ["*.github.io"]
+    },
+    {
+      "title": "Bilibili",
+      "color": "pink",
+      "domains": ["bilibili.com", "b23.tv"]
+    },
+    {
+      "title": "AI",
+      "color": "purple",
+      "domains": ["chatgpt.com", "claude.ai", "deepseek.com", "gemini.google.com"],
+      "collapse": true
+    },
+    {
+      "title": "Google 工作",
+      "color": "blue",
+      "domains": ["docs.google.com", "drive.google.com", "mail.google.com"]
+    },
+    {
+      "title": "阅读",
+      "color": "cyan",
+      "domains": ["medium.com", "substack.com", "sspai.com"]
+    }
+  ]
+}

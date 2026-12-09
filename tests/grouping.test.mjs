@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeConfig } from "../src/config.js";
+import { compileRules } from "../src/rules.js";
+import { planForWindow, rankGroupIds, colorForTitle } from "../src/grouping.js";
+
+const WINDOW = 1;
+
+function makeTab(id, index, url, extra = {}) {
+  return {
+    id,
+    index,
+    url,
+    pinned: false,
+    groupId: -1,
+    windowId: WINDOW,
+    title: url,
+    ...extra,
+  };
+}
+
+function makeGroup(id, title, extra = {}) {
+  return { id, title, color: "grey", collapsed: false, windowId: WINDOW, ...extra };
+}
+
+function plan(configInput, tabs, groups = []) {
+  const { config } = normalizeConfig(configInput);
+  return planForWindow({
+    tabs,
+    groups,
+    config,
+    rules: compileRules(config),
+    windowId: WINDOW,
+  });
+}
+
+test("默认按二级域名分组", () => {
+  const result = plan({}, [
+    makeTab(1, 0, "https://www.bilibili.com/video/1"),
+    makeTab(2, 1, "https://live.bilibili.com/2"),
+    makeTab(3, 2, "https://www.google.com/search?q=a"),
+  ]);
+  assert.equal(result.creates.length, 2);
+  const byTitle = new Map(result.creates.map((item) => [item.title, item]));
+  assert.deepEqual(byTitle.get("bilibili.com").tabIds, [1, 2]);
+  assert.deepEqual(byTitle.get("google.com").tabIds, [3]);
+  assert.ok(byTitle.get("bilibili.com").color);
+});
+
+test("同一条规则下的多个域名合并到同一分组", () => {
+  const result = plan(
+    { rules: [{ title: "Google", color: "blue", domains: ["google.com", "google.co.jp"] }] },
+    [
+      makeTab(1, 0, "https://www.google.com/"),
+      makeTab(2, 1, "https://www.google.co.jp/"),
+      makeTab(3, 2, "https://mail.google.com/"),
+    ],
+  );
+  assert.equal(result.creates.length, 1);
+  assert.equal(result.creates[0].title, "Google");
+  assert.equal(result.creates[0].color, "blue");
+  assert.deepEqual(result.creates[0].tabIds, [1, 2, 3]);
+});
+
+test("固定标签页、已分组标签、被排除域名不参与分组", () => {
+  const result = plan(
+    { exclude: ["mail.google.com"], rules: [] },
+    [
+      makeTab(1, 0, "https://github.com/", { pinned: true }),
+      makeTab(2, 1, "https://github.com/x", { groupId: 9 }),
+      makeTab(3, 2, "https://mail.google.com/"),
+      makeTab(4, 3, "https://github.com/y"),
+    ],
+  );
+  assert.equal(result.assignments.size, 1);
+  assert.ok(result.assignments.has(4));
+});
+
+test("respectManualGroups 关闭时会把已分组标签重新归置", () => {
+  const result = plan(
+    { options: { respectManualGroups: false } },
+    [makeTab(1, 0, "https://github.com/", { groupId: 9 })],
+  );
+  assert.equal(result.assignments.size, 1);
+});
+
+test("已存在的同名分组直接加入而不是新建", () => {
+  const result = plan({}, [makeTab(1, 0, "https://github.com/")], [makeGroup(7, "github.com")]);
+  assert.equal(result.creates.length, 0);
+  assert.deepEqual(result.joins, [{ groupId: 7, title: "github.com", tabIds: [1] }]);
+});
+
+test("minTabs 控制最少标签数", () => {
+  const config = { options: { minTabs: 2 } };
+  const single = plan(config, [makeTab(1, 0, "https://github.com/")]);
+  assert.equal(single.creates.length, 0);
+
+  const pair = plan(config, [
+    makeTab(1, 0, "https://github.com/"),
+    makeTab(2, 1, "https://gist.github.com/"),
+  ]);
+  assert.equal(pair.creates.length, 1);
+  assert.deepEqual(pair.creates[0].tabIds.sort(), [1, 2]);
+});
+
+test("新组颜色可被规则指定，否则稳定哈希", () => {
+  const result = plan({ rules: [{ title: "GitHub", color: "pink", domains: ["github.com"] }] }, [
+    makeTab(1, 0, "https://github.com/"),
+  ]);
+  assert.equal(result.creates[0].color, "pink");
+  assert.equal(colorForTitle("github.com"), colorForTitle("github.com"));
+});
+
+test("规则颜色与已有分组不一致时更新颜色", () => {
+  const result = plan(
+    { rules: [{ title: "GitHub", color: "blue", domains: ["github.com"] }] },
+    [makeTab(1, 0, "https://github.com/")],
+    [makeGroup(7, "GitHub", { color: "grey" })],
+  );
+  assert.deepEqual(result.updates, [{ groupId: 7, color: "blue", title: "GitHub" }]);
+});
+
+test("组内已存在的标签不会被重复加入", () => {
+  const result = plan(
+    { options: { respectManualGroups: false } },
+    [makeTab(1, 0, "https://github.com/", { groupId: 7 })],
+    [makeGroup(7, "github.com")],
+  );
+  assert.equal(result.joins.length, 0);
+  assert.equal(result.creates.length, 0);
+});
+
+test("按规则顺序排序，其余分组按标题排序", () => {
+  const rules = compileRules(
+    normalizeConfig({
+      rules: [
+        { title: "GitHub", domains: ["github.com"] },
+        { title: "AI", domains: ["chatgpt.com"] },
+      ],
+    }).config,
+  );
+  const groups = [makeGroup(1, "bilibili.com"), makeGroup(2, "AI"), makeGroup(3, "GitHub"), makeGroup(4, "google.com")];
+  assert.deepEqual(rankGroupIds(groups, rules), [3, 2, 1, 4]);
+});
+
+test("非 http(s) 页面不参与分组", () => {
+  const result = plan({}, [
+    makeTab(1, 0, "chrome://newtab/"),
+    makeTab(2, 1, "chrome-extension://abc/popup.html"),
+    makeTab(3, 2, "file:///tmp/a.html"),
+  ]);
+  assert.equal(result.assignments.size, 0);
+});

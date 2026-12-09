@@ -1,0 +1,11 @@
+{
+  "name": "groupy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "轻量 Chrome 标签页自动分组扩展",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check": "node --check src/background.js && node --check src/config.js && node --check src/grouping.js && node --check src/apply.js"
+  }
+}

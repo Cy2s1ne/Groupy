@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Groupy</title>
+    <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body class="popup">
+    <header class="head">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="" width="26" height="26" />
+        <div>
+          <div class="name">Groupy</div>
+          <div class="hint" id="autoHint">新标签页自动归组</div>
+        </div>
+      </div>
+      <label class="switch" title="自动分组">
+        <input type="checkbox" id="autoToggle" />
+        <span class="track"><span class="thumb"></span></span>
+        <span class="sr-only">自动分组</span>
+      </label>
+    </header>
+
+    <div class="stats">
+      <div class="stat"><b id="statTabs">–</b><span>标签页</span></div>
+      <div class="stat"><b id="statGroups">–</b><span>分组</span></div>
+      <div class="stat"><b id="statRules">–</b><span>规则</span></div>
+    </div>
+
+    <button id="groupBtn" class="btn primary block">一键整理本窗口</button>
+
+    <div class="grid2">
+      <button id="expandBtn" class="btn">展开所有组</button>
+      <button id="collapseBtn" class="btn">收起所有组</button>
+    </div>
+
+    <button id="undoBtn" class="btn ghost block" hidden>撤销上次整理</button>
+
+    <footer class="foot">
+      <span id="status" class="status" role="status"></span>
+      <a href="#" id="optionsLink" class="link">规则与配置 →</a>
+    </footer>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
